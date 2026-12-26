@@ -9,7 +9,6 @@ const daySel = $("daySel");
 const listEl = $("list");
 const emptyEl = $("empty");
 const statEl = $("stat");
-
 const lightbox = $("lightbox");
 const lbImg = $("lbImg");
 const lbCap = $("lbCap");
