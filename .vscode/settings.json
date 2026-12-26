@@ -1,0 +1,6 @@
+{
+    "git.autofetch": true,
+    "git.postCommitCommand": "push",
+    "files.autoSave": "afterDelay",
+    "files.autoSaveDelay": 1000
+}
