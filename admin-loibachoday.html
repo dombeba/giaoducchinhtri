@@ -56,6 +56,20 @@
     </div>
 
     <div class="card">
+      <h3 style="margin:0 0 10px;">Đăng ảnh hàng loạt theo tháng</h3>
+      <div class="muted">Dùng năm, tháng và mật khẩu ở trên. Đặt tên ảnh theo ngày (01.jpg, 02.png, …, 31.jpg) hoặc DD-MM-YYYY.jpg. Chỉ chọn ảnh được phép công bố.</div>
+      <label for="batchFiles">Chọn nhiều ảnh từ máy</label>
+      <input id="batchFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+      <div id="batchSummary" class="muted" style="margin-top:10px" aria-live="polite"></div>
+      <div id="batchList" style="max-height:340px;overflow:auto;margin-top:8px"></div>
+      <div class="actions">
+        <button id="btnBatch" class="btn primary" type="button" disabled>⬆️ Đăng tất cả ảnh</button>
+      </div>
+      <progress id="batchProgress" value="0" max="1" style="width:100%;margin-top:10px"></progress>
+      <div id="batchMsg" class="msg" role="status"></div>
+    </div>
+
+    <div class="card">
       <h3 style="margin:0 0 10px;">Xem trước</h3>
 
       <div class="preview">
@@ -71,6 +85,6 @@
     </div>
   </div>
 
-  <script src="javascrip/admin-loibachoday.js"></script>
+  <script src="javascrip/admin-loibachoday.js?v=20261230-batch1"></script>
 </body>
 </html>

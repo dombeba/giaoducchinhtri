@@ -148,3 +148,98 @@ $("btnLoad").addEventListener("click", async ()=>{
 });
 
 renderPreview();
+
+/*********** UPLOAD HÀNG LOẠT ***********/
+(() => {
+  const input = $("batchFiles"), btn = $("btnBatch");
+  const summary = $("batchSummary"), list = $("batchList");
+  const msg = $("batchMsg"), progress = $("batchProgress");
+  let jobs = [], busy = false;
+  function say(text, ok = true) {
+    msg.className = "msg " + (ok ? "ok" : "err");
+    msg.textContent = text;
+  }
+  function parseDay(name, year, month) {
+    const stem = name.replace(/\.(jpe?g|png|webp)$/i, "");
+    if (stem === name) return null;
+    let m = stem.match(/^(\d{1,2})$/);
+    if (m) return Number(m[1]);
+    m = stem.match(/^(\d{1,2})[-_.](\d{1,2})(?:[-_.](\d{4}))?$/);
+    if (m && Number(m[2]) === month && (!m[3] || Number(m[3]) === year)) return Number(m[1]);
+    m = stem.match(/^(\d{4})[-_.](\d{1,2})[-_.](\d{1,2})$/);
+    if (m && Number(m[1]) === year && Number(m[2]) === month) return Number(m[3]);
+    return null;
+  }
+  function draw() {
+    list.replaceChildren();
+    for (const job of jobs) {
+      const row = document.createElement("div");
+      row.style.cssText = "padding:7px 0;border-bottom:1px solid #eee;overflow-wrap:anywhere";
+      row.textContent = `${pad2(job.day)}/${pad2(job.month)}/${job.year} — ${job.file.name} — ${job.status}`;
+      list.appendChild(row);
+    }
+    const pending = jobs.filter(j => !j.done).length;
+    btn.disabled = busy || !pending;
+    btn.textContent = jobs.some(j => j.done) ? "⬆️ Đăng lại các ảnh chưa thành công" : "⬆️ Đăng tất cả ảnh";
+  }
+  function prepare() {
+    if (busy) return;
+    jobs = []; progress.value = 0; summary.textContent = ""; say("");
+    const {year, month} = getForm();
+    if (!Number.isInteger(year) || year < 1900 || year > 9999 || !Number.isInteger(month) || month < 1 || month > 12) {
+      say("Năm hoặc tháng không hợp lệ.", false); draw(); return;
+    }
+    const max = new Date(year, month, 0).getDate(), seen = new Set(), errors = [];
+    for (const file of Array.from(input.files || [])) {
+      const day = parseDay(file.name, year, month);
+      if (!day || day > max || seen.has(day) || !file.size || file.size > 10 * 1024 * 1024 || (file.type && !/^image\/(jpeg|png|webp)$/.test(file.type))) {
+        errors.push(file.name); continue;
+      }
+      seen.add(day); jobs.push({file, day, month, year, status:"Chờ đăng", done:false});
+    }
+    jobs.sort((a,b)=>a.day-b.day);
+    if (errors.length) {
+      jobs = []; say("Kiểm tra lại tên ảnh, ngày trùng, định dạng hoặc dung lượng tối đa 10 MB/ảnh: " + errors.join(", "), false);
+    } else {
+      summary.textContent = `Đã chọn ${jobs.length}/${max} ảnh. Kiểm tra ngày tương ứng trước khi đăng.`;
+    }
+    draw();
+  }
+  input.addEventListener("change", prepare);
+  ["year","month"].forEach(id => $(id).addEventListener("input", prepare));
+  btn.addEventListener("click", async () => {
+    if (busy) return;
+    const password = $("pass").value.trim();
+    if (!password) return say("Chưa nhập mật khẩu Admin.", false);
+    const pending = jobs.filter(j => !j.done);
+    if (!pending.length) return;
+    if (!confirm(`Đăng/cập nhật ${pending.length} ảnh tháng ${pending[0].month}/${pending[0].year}? Ảnh của ngày đã có có thể bị thay thế.`)) return;
+    busy = true;
+    const controls = [input, btn, ...["year","month","day","pass","btnUpload","btnDelete","btnLoad"].map($)];
+    controls.forEach(el=>el.disabled=true);
+    progress.max = pending.length; progress.value = 0;
+    try {
+      for (const job of pending) {
+        job.status = "Đang đăng"; draw();
+        say(`Đang xử lý ${progress.value+1}/${pending.length} ảnh…`);
+        try {
+          const dataUrl = await readAsDataURL(job.file);
+          const res = await fetch(API_URL, {
+            method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
+            body:JSON.stringify({action:"upsert",password,year:job.year,month:job.month,day:job.day,caption:makeCaption(job.year,job.month,job.day),dataUrl})
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const result = await res.json();
+          if (!result.ok) throw new Error(result.error || "API từ chối yêu cầu");
+          job.done = true; job.status = "Đã đăng";
+        } catch (err) { job.status = "Chưa xác nhận: " + err.message; }
+        progress.value += 1; draw();
+      }
+      const done = jobs.filter(j=>j.done).length;
+      say(`Đã xác nhận ${done}/${jobs.length} ảnh. ${done === jobs.length ? "Hoàn tất." : "Kiểm tra danh sách tháng trước khi thử lại các ảnh chưa xác nhận."}`, done === jobs.length);
+    } finally {
+      busy = false; controls.forEach(el=>el.disabled=false); draw();
+    }
+  });
+  draw();
+})();
