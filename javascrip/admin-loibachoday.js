@@ -160,8 +160,9 @@ renderPreview();
     msg.textContent = text;
   }
   function parseDay(name, year, month) {
-    const stem = name.replace(/\.(jpe?g|png|webp)$/i, "");
-    if (stem === name) return null;
+    const raw = name.replace(/\.(jpe?g|png|webp)$/i, "");
+    if (raw === name) return null;
+    const stem = raw.replace(/^Loi_Bac_day_/i, "");
     let m = stem.match(/^(\d{1,2})$/);
     if (m) return Number(m[1]);
     m = stem.match(/^(\d{1,2})[-_.](\d{1,2})(?:[-_.](\d{4}))?$/);
@@ -205,7 +206,19 @@ renderPreview();
     }
     draw();
   }
-  input.addEventListener("change", prepare);
+  input.addEventListener("change", () => {
+    // Tự chọn tháng nếu toàn bộ ảnh có tháng rõ ràng và giống nhau.
+    const months = Array.from(input.files || [], file => {
+      const stem = file.name.replace(/\.(jpe?g|png|webp)$/i, "").replace(/^Loi_Bac_day_/i, "");
+      const m = stem.match(/^\d{1,2}[-_.](\d{1,2})(?:[-_.]\d{4})?$/) || stem.match(/^\d{4}[-_.](\d{1,2})[-_.]\d{1,2}$/);
+      return m ? Number(m[1]) : null;
+    });
+    if (months.length && months[0] >= 1 && months[0] <= 12 && months.every(m => m === months[0])) {
+      $("month").value = String(months[0]);
+      renderPreview();
+    }
+    prepare();
+  });
   ["year","month"].forEach(id => $(id).addEventListener("input", prepare));
   btn.addEventListener("click", async () => {
     if (busy) return;
