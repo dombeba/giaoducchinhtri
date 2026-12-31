@@ -48,14 +48,32 @@ function jsonp(url, timeoutMs = 12000){
   });
 }
 
+async function readNews(url) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const r = await fetch(url + "&_=" + Date.now(), {
+        cache: "no-store", credentials: "omit", signal: controller.signal
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } finally { clearTimeout(timer); }
+  } catch (err) {
+    console.warn("GET JSON failed; trying JSONP", err);
+    return jsonp(url);
+  }
+}
+
 async function fetchFromServer(){
-  const res = await jsonp(`${API_URL}?action=listNews`);
+  const res = await readNews(`${API_URL}?action=listNews`);
   if(!res || res.ok !== true) throw new Error(res?.error || "LIST_FAILED");
-  return Array.isArray(res.items) ? res.items : [];
+  if (!Array.isArray(res.items)) throw new Error("Danh sách API không hợp lệ");
+  return res.items;
 }
 
 function readCache(){
-  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); }
+  try { const value = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); return Array.isArray(value) ? value : []; }
   catch { return []; }
 }
 function writeCache(items){
@@ -150,34 +168,45 @@ function render(itemsAll){
   }).join("");
 }
 
-let ALL = [];
-
-async function reload(){
-  // render cache trước cho nhanh
-  const cached = readCache();
-  if(cached.length){
-    ALL = cached;
-    render(ALL);
+let ALL = readCache();
+let loading = false;
+let status = "";
+function renderStatus(){
+  let el = document.getElementById("news-sync-status");
+  if(!el && newsEl){
+    el = document.createElement("div");
+    el.id = "news-sync-status";
+    el.setAttribute("role","status");
+    newsEl.before(el);
   }
-
-  // lấy server
-  const serverItems = await fetchFromServer();
-  ALL = serverItems;
-  writeCache(ALL);
-  render(ALL);
+  if(el) el.textContent = status;
 }
-
+async function reload(){
+  if(loading) return;
+  loading = true;
+  try {
+    const serverItems = await fetchFromServer();
+    ALL = serverItems;
+    writeCache(ALL); // empty is valid only after successful, validated response
+    status = "Cập nhật: " + new Date().toLocaleTimeString("vi-VN");
+    render(ALL);
+  } catch(err) {
+    console.error(err);
+    status = "Không cập nhật được tin tức. " + (ALL.length ? "Đang hiển thị dữ liệu đã lưu." : "Chưa có dữ liệu lưu.") + " (" + err.message + ")";
+  } finally {
+    loading = false;
+    renderStatus();
+  }
+}
 ["input","change"].forEach(evt=>{
   qEl?.addEventListener(evt, ()=>render(ALL));
   catEl?.addEventListener(evt, ()=>render(ALL));
   sortEl?.addEventListener(evt, ()=>render(ALL));
 });
-
 document.addEventListener("DOMContentLoaded", ()=>{
-  reload().catch(err=>{
-    console.error(err);
-    const cached = readCache();
-    ALL = cached;
-    render(ALL);
-  });
+  render(ALL);
+  reload();
+  setInterval(()=>{if(!document.hidden) reload();},60000);
+  window.addEventListener("focus", reload);
+  document.addEventListener("visibilitychange", ()=>{if(!document.hidden) reload();});
 });

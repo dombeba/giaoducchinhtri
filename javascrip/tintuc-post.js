@@ -34,6 +34,23 @@ function jsonp(url, timeoutMs = 12000){
   });
 }
 
+async function readNews(url) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const r = await fetch(url + "&_=" + Date.now(), {
+        cache: "no-store", credentials: "omit", signal: controller.signal
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } finally { clearTimeout(timer); }
+  } catch (err) {
+    console.warn("GET JSON failed; trying JSONP", err);
+    return jsonp(url);
+  }
+}
+
 // Token ảnh chèn giữa bài: [[IMG:src|caption]]
 function renderRichContent(raw){
   const text = String(raw || "");
@@ -103,7 +120,7 @@ function postNoCors(payload){
   }
 
   try{
-    const d = await jsonp(`${API_URL}?action=getNews&id=${encodeURIComponent(id)}`);
+    const d = await readNews(`${API_URL}?action=getNews&id=${encodeURIComponent(id)}`);
     if(!d || d.ok !== true || !d.post){
       if(head) head.textContent = "❌ Không tìm thấy bài viết";
       if(detail) detail.innerHTML = `<div class="empty">Bài viết không tồn tại hoặc đã bị xóa.</div>`;

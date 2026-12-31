@@ -1,13 +1,6 @@
 /**************** ADMIN - TIN TỨC (FULL SAFE: JSONP GET + no-cors POST) ****************/
-const ADMIN_PASSWORD = "123321";
-// ✅ BẮT NHẬP MẬT KHẨU KHI VÀO TRANG ADMIN
-(() => {
-  const pw = prompt("🔒 Nhập mật khẩu quản trị:");
-  if (pw !== ADMIN_PASSWORD) {
-    alert("❌ Sai mật khẩu.");
-    location.href = "tintuc.html"; // hoặc "index.html"
-  }
-})();
+const ADMIN_PASSWORD = prompt("🔒 Nhập mật khẩu quản trị:") || "";
+if (!ADMIN_PASSWORD) location.replace("tintuc.html");
 
 const API_URL = "https://script.google.com/macros/s/AKfycbzctYLpyy5xceGNdO_WYDCPgIAYzIAov2OV3GslYiSULNuoWPYtkRxwq90ZNBtqSeC29A/exec"; // 🔴 dán /exec
 
@@ -77,10 +70,28 @@ function jsonp(url, timeoutMs=12000){
   });
 }
 
+async function readNews(url) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const r = await fetch(url + "&_=" + Date.now(), {
+        cache: "no-store", credentials: "omit", signal: controller.signal
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } finally { clearTimeout(timer); }
+  } catch (err) {
+    console.warn("GET JSON failed; trying JSONP", err);
+    return jsonp(url);
+  }
+}
+
 async function apiList(){
-  const res = await jsonp(`${API_URL}?action=listNews`);
+  const res = await readNews(`${API_URL}?action=listNews`);
   if(!res || res.ok !== true) throw new Error(res?.error || "LIST_FAILED");
-  return Array.isArray(res.items)?res.items:[];
+  if (!Array.isArray(res.items)) throw new Error("API không trả về danh sách hợp lệ");
+  return res.items;
 }
 
 // POST no-cors
@@ -90,8 +101,8 @@ async function postNoCors(payload){
     mode:"no-cors",
     headers:{ "Content-Type":"text/plain;charset=utf-8" },
     body: JSON.stringify(payload),
-    keepalive:true
-  }).catch(()=>{});
+    redirect:"follow"
+  });
 }
 
 function splitLinks(text){
@@ -217,20 +228,24 @@ function renderList(items){
       if(!id) return;
       if(!confirm("Xóa bài này?")) return;
 
+      try {
       setStatus("⏳ Đang xóa...");
       await postNoCors({ action:"deleteNews", adminPassword: ADMIN_PASSWORD, id });
 
       // poll xác nhận đã xóa
+      let deleted = false;
       for(let i=0;i<10;i++){
         await sleep(700);
         const items = await apiList();
         const still = items.find(x=>String(x.id)===String(id));
-        if(!still) break;
+        if(!still) { deleted = true; break; }
       }
 
+      if(!deleted) throw new Error("Máy chủ chưa xác nhận xóa");
       if(editingId===id) clearForm();
       await reload();
       setStatus("✅ Đã xóa.");
+      } catch(err) { console.error(err); setStatus("❌ Không xác nhận được xóa: " + err.message); }
     });
   });
 }
@@ -252,6 +267,7 @@ async function save(){
   if(!content){ alert("⚠️ Bắt buộc nhập NỘI DUNG"); contentEl.focus(); return; }
 
   const id = editingId || uuidv4();
+  editingId = id; // retain ID on failure so retry does not create duplicates
 
   const post = {
     id,
@@ -276,8 +292,15 @@ async function save(){
     await sleep(800);
     const items = await apiList();
     const found = items.find(x=>String(x.id)===String(id));
-    if(found && String(found.title||"").trim()===title){
-      ok=true; break;
+    if(found){
+      const result = await readNews(`${API_URL}?action=getNews&id=${encodeURIComponent(id)}`);
+      const saved = result?.post;
+      if(result?.ok === true && saved &&
+         ["title","date","category","author","source","excerpt","thumb","hero","content"].every(
+           k => String(saved[k] ?? "").trim() === String(post[k] ?? "").trim()
+         ) && JSON.stringify(saved.gallery || []) === JSON.stringify(post.gallery)){
+        ok=true; break;
+      }
     }
   }
   if(!ok){
@@ -292,12 +315,19 @@ async function save(){
   setStatus("✅ Đã lưu.");
 }
 
-saveBtn?.addEventListener("click",(e)=>{ e.preventDefault?.(); save(); });
+saveBtn?.addEventListener("click",(e)=>{ e.preventDefault?.(); if(saveBtn.disabled || !ADMIN_PASSWORD) return;
+  saveBtn.disabled = true;
+  save().catch(err=>{
+    console.error(err);
+    setStatus("❌ Không xác nhận được lưu bài: " + err.message);
+  }).finally(()=>{saveBtn.disabled=false;});
+});
 cancelBtn?.addEventListener("click",(e)=>{ e.preventDefault?.(); clearForm(); setStatus("Đã hủy sửa."); });
 
 document.addEventListener("DOMContentLoaded", ()=>{
+  if(!ADMIN_PASSWORD) return;
   reload().catch(err=>{
     console.error(err);
-    setStatus("❌ Không tải được danh sách.");
+    setStatus("❌ Không tải được danh sách: " + err.message);
   });
 });
