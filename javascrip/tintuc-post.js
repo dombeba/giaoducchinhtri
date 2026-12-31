@@ -11,7 +11,7 @@ function toVNDate(dateStr){
   return `${d}/${m}/${y}`;
 }
 function applyBold(escapedText){
-  return String(escapedText).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  return String(escapedText).replace(/\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g, (_, b, i) => b !== undefined ? `<strong>${b}</strong>` : `<em>${i}</em>`);
 }
 
 // JSONP helper
@@ -143,7 +143,7 @@ function postNoCors(payload){
     if(post.author) metaParts.push(`✍ ${esc(post.author)}`);
     metaParts.push(`👁 ${esc(post.views || 0)}+`);
 
-    const sourceHtml = post.source
+    const sourceHtml = /^https:\/\//i.test(String(post.source || ""))
       ? ` • <a class="detail-link" href="${esc(post.source)}" target="_blank" rel="noopener">Mở nguồn</a>`
       : "";
 

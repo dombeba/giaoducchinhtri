@@ -149,7 +149,7 @@ insertInlineBtn?.addEventListener("click", ()=>{
   if(!src){ alert("⚠️ Hãy dán LINK ảnh để chèn."); inlineImgUrlEl?.focus(); return; }
   const cap = (inlineImgCaptionEl?.value || "").trim();
   const token = `[[IMG:${src}|${cap}]]\n`;
-  insertAtCursor(contentEl, token);
+  NewsQuick.addImage(src, cap);
 });
 
 // Fill form for edit
@@ -160,7 +160,7 @@ function fillForm(p){
   if(authorEl) authorEl.value = p.author || "";
   if(sourceEl) sourceEl.value = p.source || "";
   if(excerptEl) excerptEl.value = p.excerpt || "";
-  contentEl.value = p.content || "";
+  NewsQuick.load(p.content || "");
   if(thumbUrlEl) thumbUrlEl.value = p.thumb || "";
   if(heroUrlEl) heroUrlEl.value = p.hero || "";
   if(galleryUrlsEl) galleryUrlsEl.value = (Array.isArray(p.gallery)?p.gallery:[]).join("\n");
@@ -169,11 +169,13 @@ function fillForm(p){
 function clearForm(){
   editingId = "";
   titleEl.value = "";
-  dateEl.value = "";
+  dateEl.value = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   if(authorEl) authorEl.value = "";
   if(sourceEl) sourceEl.value = "";
   if(excerptEl) excerptEl.value = "";
-  contentEl.value = "";
+  NewsQuick.load("");
+  $("quickSource").value = "";
+  $("quickOpen").hidden = true;
   if(thumbUrlEl) thumbUrlEl.value = "";
   if(heroUrlEl) heroUrlEl.value = "";
   if(galleryUrlsEl) galleryUrlsEl.value = "";
@@ -260,12 +262,14 @@ async function reload(){
 async function save(){
   const title = (titleEl?.value||"").trim();
   const date  = (dateEl?.value||"").trim();
-  const content = (contentEl?.value||"").trim();
+  const content = NewsQuick.sync();
 
   if(!title){ alert("⚠️ Bắt buộc nhập TIÊU ĐỀ"); titleEl.focus(); return; }
   if(!date){ alert("⚠️ Bắt buộc chọn NGÀY"); dateEl.focus(); return; }
-  if(!content){ alert("⚠️ Bắt buộc nhập NỘI DUNG"); contentEl.focus(); return; }
+  if(!content){ alert("⚠️ Bắt buộc nhập NỘI DUNG"); $("quickEditor").focus(); return; }
 
+  NewsQuick.autoFields();
+  if(content.length > 45000){ setStatus("Nội dung quá dài cho một ô Google Sheets (giới hạn an toàn 45.000 ký tự)."); return; }
   const id = editingId || uuidv4();
   editingId = id; // retain ID on failure so retry does not create duplicates
 
@@ -277,8 +281,8 @@ async function save(){
     author: (authorEl?.value||"").trim(),
     source: (sourceEl?.value||"").trim(),
     excerpt: (excerptEl?.value||"").trim(),
-    thumb: (thumbUrlEl?.value||"").trim(), // ✅ link ảnh đại diện
-    hero: (heroUrlEl?.value||"").trim(),   // ✅ link ảnh đầu bài
+    thumb: NewsQuick.imageUrl((thumbUrlEl?.value||"").trim()) || (thumbUrlEl?.value||"").trim(), // ✅ link ảnh đại diện
+    hero: NewsQuick.imageUrl((heroUrlEl?.value||"").trim()) || (heroUrlEl?.value||"").trim(),   // ✅ link ảnh đầu bài
     content,
     gallery: splitLinks(galleryUrlsEl?.value) // ✅ gallery link
   };
@@ -326,6 +330,7 @@ cancelBtn?.addEventListener("click",(e)=>{ e.preventDefault?.(); clearForm(); se
 
 document.addEventListener("DOMContentLoaded", ()=>{
   if(!ADMIN_PASSWORD) return;
+  if(!dateEl.value) dateEl.value = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   reload().catch(err=>{
     console.error(err);
     setStatus("❌ Không tải được danh sách: " + err.message);
